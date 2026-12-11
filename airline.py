@@ -18,7 +18,6 @@ class Airline:
 
 
 def MinutesToTime(total_minutes):
-    # Convierte minutos desde 00:00 a formato "HH:MM"
     total_minutes = int(total_minutes) % (24 * 60)
     hours = total_minutes // 60
     minutes = total_minutes % 60
@@ -26,7 +25,6 @@ def MinutesToTime(total_minutes):
 
 
 def LoadCosts(filename="costs.txt"):
-    # Valores por defecto si no se encuentra el archivo
     costs = {
         "TICKET": 120.0,
         "SALARY": 1500.0,
@@ -62,34 +60,20 @@ def LoadAirlineFromFolder(folder_path, position_variant="A"):
     return Airline(airline_name, fleet, operations, airports)
 
 
-def PrintAirline(airline):
-    print("=" * 25)
-    print("Name: ", airline.name)
-    print("=" * 25)
-
-    print("Fleet: ")
+def SetAircraftStatus(airline, callsign, new_status):
+    # Cambia el estado de un avión ("OPERATIVE" o "MAINTENANCE")
     for aircraft in airline.fleet:
-        PrintAircraft(aircraft)
-        print("-" * 20)
-
-    print("Operations: ")
-    for flight in airline.operations:
-        PrintFlight(flight)
-        print("-" * 20)
-
-    print("Airports: ")
-    for airport in airline.airports:
-        PrintAirport(airport)
-        print("-" * 20)
+        if aircraft.callsign == callsign:
+            aircraft.status = new_status
+            return True
+    return False
 
 
 def GetDepartureMinutes(flight):
-    # Función auxiliar sencilla para poder ordenar los vuelos por hora de salida
     return TimeToMinutes(flight.DepartureTime)
 
 
 def AssignAircraftsA(airline):
-    # Algoritmo A: máximo 1 vuelo por avión al día
     assigned_flights = []
     unassigned_flights = []
     used_callsigns = []
@@ -97,7 +81,8 @@ def AssignAircraftsA(airline):
     for flight in airline.operations:
         assigned = False
         for aircraft in airline.fleet:
-            if (aircraft.callsign not in used_callsigns and
+            if (aircraft.status == "OPERATIVE" and
+                    aircraft.callsign not in used_callsigns and
                     aircraft.location == flight.DepartureAirport and
                     aircraft.capacity >= flight.Passangers):
                 assigned_flights.append((flight, aircraft))
@@ -112,7 +97,6 @@ def AssignAircraftsA(airline):
 
 
 def AssignAircraftsB(airline):
-    # Algoritmo B: hasta 2 vuelos por avión con margen de 2 horas (120 min) entre vuelos
     assigned_flights = []
     unassigned_flights = []
 
@@ -139,7 +123,8 @@ def AssignAircraftsB(airline):
         assigned = False
         for aircraft in airline.fleet:
             status = aircraft_status[aircraft.callsign]
-            if (status["flights_count"] < 2 and
+            if (aircraft.status == "OPERATIVE" and
+                    status["flights_count"] < 2 and
                     status["current_location"] == flight.DepartureAirport and
                     aircraft.capacity >= flight.Passangers and
                     dep_min >= status["available_from"]):
@@ -158,7 +143,6 @@ def AssignAircraftsB(airline):
 
 
 def AssignAircraftsC(airline, max_delay=180):
-    # Algoritmo C: permite retrasar vuelos (hasta 180 min) para respetar las 2h de escala
     assigned_records = []
     unassigned_flights = []
 
@@ -182,10 +166,11 @@ def AssignAircraftsC(airline, max_delay=180):
         best_aircraft = None
         best_delay = 0
 
-        # 1. Primero buscamos si algún avión llega a tiempo (retraso = 0)
+        # 1. Buscar avión operativo que llegue sin retraso
         for aircraft in airline.fleet:
             status = aircraft_status[aircraft.callsign]
-            if (status["flights_count"] < 2 and
+            if (aircraft.status == "OPERATIVE" and
+                    status["flights_count"] < 2 and
                     status["current_location"] == flight.DepartureAirport and
                     aircraft.capacity >= flight.Passangers and
                     dep_min >= status["available_from"]):
@@ -193,12 +178,13 @@ def AssignAircraftsC(airline, max_delay=180):
                 best_delay = 0
                 break
 
-        # 2. Si ninguno llega a tiempo, buscamos el que necesite menor retraso (<= 180 min)
+        # 2. Si no llega a tiempo, buscar avión operativo con menor retraso (<= 180 min)
         if best_aircraft is None:
             min_delay = max_delay + 1
             for aircraft in airline.fleet:
                 status = aircraft_status[aircraft.callsign]
-                if (status["flights_count"] < 2 and
+                if (aircraft.status == "OPERATIVE" and
+                        status["flights_count"] < 2 and
                         status["current_location"] == flight.DepartureAirport and
                         aircraft.capacity >= flight.Passangers):
                     needed_delay = status["available_from"] - dep_min
@@ -229,7 +215,6 @@ def AssignAircraftsC(airline, max_delay=180):
 
 
 def FormatAssignments(assigned_items):
-    # Convierte el resultado de A, B o C al mismo formato de lista de diccionarios
     formatted = []
     for item in assigned_items:
         if isinstance(item, dict):
@@ -247,13 +232,20 @@ def FormatAssignments(assigned_items):
 
 
 def GetAirportFee(airline, airport_code, custom_fees=None):
-    # Busca la tasa de un aeropuerto (primero en tasas editadas y luego en la lista)
     if custom_fees and airport_code in custom_fees:
         return custom_fees[airport_code]
     for airport in airline.airports:
         if airport.code == airport_code:
             return airport.fee
     return 350.0
+
+
+def GetAirportCoordinates(airline, airport_code):
+    # Devuelve (longitud, latitud) de un aeropuerto o None si no existe
+    for airport in airline.airports:
+        if airport.code == airport_code:
+            return airport.longitude, airport.latitude
+    return None
 
 
 def CalculateProfit(airline, assigned_items, costs=None, custom_fees=None):
@@ -293,7 +285,6 @@ def CalculateProfit(airline, assigned_items, costs=None, custom_fees=None):
 
 
 def ExportAircraftPlanPDF(airline, aircraft_callsign, assigned_items, algorithm_name, costs, custom_fees, pdf_filename):
-    # Buscar el avión en la flota
     selected_ac = None
     for ac in airline.fleet:
         if ac.callsign == aircraft_callsign:
@@ -303,7 +294,6 @@ def ExportAircraftPlanPDF(airline, aircraft_callsign, assigned_items, algorithm_
     if selected_ac is None:
         return False, "Avión no encontrado en la flota."
 
-    # Filtrar solo los vuelos asignados a este avión
     all_records = FormatAssignments(assigned_items)
     records = []
     for rec in all_records:
@@ -383,26 +373,6 @@ def ExportAircraftPlanPDF(airline, aircraft_callsign, assigned_items, algorithm_
     return True, f"PDF generado correctamente en:\n{pdf_filename}"
 
 
-def GetEndOfDayFleet(airline, assigned_items):
-    end_locations = {}
-    for ac in airline.fleet:
-        end_locations[ac.callsign] = ac.location
-
-    for rec in FormatAssignments(assigned_items):
-        end_locations[rec["aircraft"].callsign] = rec["flight"].ArrivalAirport
-
-    updated_fleet = []
-    for ac in airline.fleet:
-        updated_fleet.append(Aircraft(ac.callsign, ac.type, ac.capacity, end_locations[ac.callsign]))
-    return updated_fleet
-
-
-def SaveEndOfDayAircrafts(airline, assigned_items, filename):
-    updated_fleet = GetEndOfDayFleet(airline, assigned_items)
-    SaveAircrafts(updated_fleet, filename)
-    return updated_fleet
-
-
 def CountFlightsPerHour(flights):
     hours = list(range(24))
     flights_per_hour = [0] * 24
@@ -417,18 +387,3 @@ def CountFlightsPerHour(flights):
             if departure < end and arrival > start:
                 flights_per_hour[hour] += 1
     return flights_per_hour
-
-
-# Test section
-if __name__ == "__main__":
-    airline = LoadAirlineFromFolder("OY", position_variant="A")
-    costs = LoadCosts("costs.txt")
-
-    assigned_a, _ = AssignAircraftsA(airline)
-    assigned_b, _ = AssignAircraftsB(airline)
-    assigned_c, unassigned_c = AssignAircraftsC(airline)
-
-    print("Beneficio Algoritmo A:", CalculateProfit(airline, assigned_a, costs))
-    print("Beneficio Algoritmo B:", CalculateProfit(airline, assigned_b, costs))
-    print("Beneficio Algoritmo C:", CalculateProfit(airline, assigned_c, costs))
-    print(f"Algoritmo C -> Asignados: {len(assigned_c)} | No asignados: {len(unassigned_c)}")
